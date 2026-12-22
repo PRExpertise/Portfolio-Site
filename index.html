@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nikunj’s Portfolio</title>
+  <meta name="description" content="Ride a cable car through Nikunj’s rooftop portfolio of study, creative work, software, sports and reading.">
+  <meta name="theme-color" content="#eadbc8">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+</head>
+<body>
+  <canvas id="scene" aria-hidden="true"></canvas>
+
+  <header class="bar">
+    <span class="bar-right">
+      <button class="sound-toggle" id="sound-toggle" type="button" hidden>Sound off</button>
+      <span class="route-controls">
+        <button type="button" data-step="-1" aria-label="Previous stop" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 4 6 10l6 6"/></svg></button>
+        <button class="progress" type="button" popovertarget="route-menu" aria-label="Choose a rooftop" title="Choose a rooftop"><span id="stop-n">00</span> / 06</button>
+        <button type="button" data-step="1" aria-label="Next stop"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 4 6 6-6 6"/></svg></button>
+      </span>
+    </span>
+    <nav popover id="route-menu" aria-label="Choose a rooftop"></nav>
+  </header>
+
+  <!-- One full-height section per stop. Section 0 is the departure platform; 1–6 are rooftops. -->
+  <main id="stops">
+    <section class="stop" id="stop-0" data-stop="0" data-side="r" aria-label="Departure platform">
+      <div class="card is-intro">
+        <h1>This is Nikunj’s <span>Portfolio.</span></h1>
+        <div class="boarding">
+          <p>I’m a student in Mumbai. I build apps, make music and design in 3D.</p>
+          <p class="directions">Scroll or use the arrows to ride through six rooftops.</p>
+          <div class="actions">
+            <button class="btn" id="sound-start" type="button" aria-pressed="false">
+              <span class="ico" data-icon="play" aria-hidden="true"></span>
+              <span class="lbl">My soundtrack</span>
+            </button>
+            <a class="pill" href="#stop-3" data-jump="3">Folio app <span aria-hidden="true">→</span></a>
+          </div>
+          <p class="hint" id="sound-hint" hidden>Soundtrack unavailable. You can still explore the rooftops.</p>
+        </div>
+      </div>
+    </section>
+    <!-- Sections 1–6 are generated from STOPS in main.js -->
+  </main>
+
+  <dialog id="detail" aria-labelledby="detail-title">
+    <form method="dialog">
+      <button class="dialog-x" value="close" aria-label="Close">×</button>
+      <p class="eyebrow" id="detail-n"></p>
+      <h2 id="detail-title"></h2>
+      <p class="sub" id="detail-sub" hidden></p>
+      <p id="detail-body"></p>
+      <ul class="tags" id="detail-tags" hidden></ul>
+      <!-- Rich content for stops with `detail` (the Creative Studio) is built here when the modal opens -->
+      <div id="detail-rich" hidden></div>
+      <button class="btn" value="close">Close</button>
+    </form>
+  </dialog>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>
