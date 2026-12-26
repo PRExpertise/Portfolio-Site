@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { makeCableCar } from './scene/cablecar.js';
 import { PALETTE } from './scene/kit.js';
-import { QUALITY, FPS_ACTIVE, makePacer } from './scene/quality.js';
+import { MAX_DPR, FPS_ACTIVE, makePacer } from './scene/pacing.js';
 
 export const STUDIO_MEDIA = {
   edit: null,
@@ -105,8 +105,12 @@ function matcapTexture() {
 
 function mountViewport(el) {
   const canvas = el.querySelector('canvas');
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, QUALITY.maxDpr));
+  let renderer;
+  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true }); } catch {
+    el.hidden = el.nextElementSibling.hidden = true; // no WebGL, or no room for a second view: leave out the model and its caption
+    return () => {};
+  }
+  renderer.setPixelRatio(Math.min(devicePixelRatio, MAX_DPR));
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#3a3836');
   const cam = new THREE.PerspectiveCamera(28, 16 / 9, 0.1, 60);

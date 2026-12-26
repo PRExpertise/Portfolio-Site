@@ -13,7 +13,8 @@ import { makeSignalTower, BOOKS } from './scene/signalTower.js';
 import { libraryDetail } from './library.js';
 import { makeTerminal } from './scene/terminal.js';
 import { makeSky } from './scene/sky.js';
-import { QUALITY, FPS_ACTIVE, FPS_IDLE, makePacer, makeGovernor } from './scene/quality.js';
+import { MAX_DPR, FPS_ACTIVE, FPS_IDLE, makePacer } from './scene/pacing.js';
+import { createLighting } from './scene/lighting.js';
 import { initSound } from './sound.js';
 import { studioDetailHTML, mountStudioDetail, soundChip } from './studio.js';
 
@@ -153,24 +154,12 @@ const cards = sections.map((s) => s.querySelector('.card'));
 const sides = sections.map((s) => s.dataset.side);
 const stopN = document.getElementById('stop-n');
 
-cards.forEach(card => { card.inert = true; });
-const steps = document.querySelectorAll('[data-step]');
-for (const button of steps) {
-  button.addEventListener('click', () => {
-    const target = targetProgress();
-    const next = button.dataset.step === '1' ? Math.floor(target) + 1 : Math.ceil(target) - 1;
-    scrollTo({ top: tops[clamp(next, 0, STOPS.length)], behavior: 'instant' });
-  });
-}
-function syncSteps() {
-  const target = targetProgress();
-  steps[0].disabled = target === 0;
-  steps[1].disabled = target === STOPS.length;
-}
+for (const card of cards) card.inert = !card.classList.contains('is-on');
 
 const dialog = document.getElementById('detail');
 const richEl = document.getElementById('detail-rich');
 let savedY = 0, unmountRich = null;
+let mailSlot = null; // where the mailbox's slot is on screen, once there's a mailbox
 // A stop with `detail` gets its own content (sections, media, a 3D viewport) in a wider modal;
 // otherwise the modal repeats the card's copy.
 function openDetail(i) {
@@ -197,9 +186,11 @@ function openDetail(i) {
     link.href = 'mailto:' + s.email;
     link.textContent = s.email;
     body.replaceChildren(link);
-    const slot = rooftops[i].mailbox.localToWorld(v3(0,1.78,.43)).project(camera);
-    dialog.style.setProperty('--slot-x', slot.x * VW / 2 + 'px');
-    dialog.style.setProperty('--slot-y', -slot.y * VH / 2 + 'px');
+    const slot = mailSlot?.();
+    if (slot) {
+      dialog.style.setProperty('--slot-x', slot.x * VW / 2 + 'px');
+      dialog.style.setProperty('--slot-y', -slot.y * VH / 2 + 'px');
+    }
   }
   if (!dialog.open) {
     savedY = scrollY;
@@ -223,22 +214,6 @@ stopsEl.addEventListener('click', (e) => {
   const b = e.target.closest('[data-open]');
   if (b) openDetail(Number(b.dataset.open));
 });
-// "Jump to Folio" (on the departure card and in the studio modal): move the page instantly; the car
-// then rides there at its own pace. From inside the modal, close it and land on the new stop.
-document.addEventListener('click', (e) => {
-  const a = e.target.closest('[data-jump]');
-  if (!a) return;
-  e.preventDefault();
-  const destination = Number(a.dataset.jump);
-  if (routeMenu.contains(a) || destination === 0) {
-    routeMenu.hidePopover();
-    seek(destination);
-    return;
-  }
-  const top = tops[destination];
-  if (dialog.open) { savedY = top; dialog.close(); } else scrollTo({ top, behavior: 'instant' });
-});
-
 const sound = initSound({
   src: 'audio/soundtrack.mp3',
   startBtn: document.getElementById('sound-start'),
@@ -248,11 +223,20 @@ const sound = initSound({
 
 /* ───────────── Scene ───────────── */
 const canvas = document.getElementById('scene');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, QUALITY.maxDpr));
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = QUALITY.softShadows ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
-renderer.shadowMap.autoUpdate = false; // redrawn from the loop only when something can have moved
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+} catch (error) {
+  // No WebGL here, so no ride: show the same cards as an ordinary page. Everything set up so far (links,
+  // modals, soundtrack) works without the scene; everything after this line needs it.
+  document.documentElement.classList.add('no-ride');
+  for (const card of cards) { card.inert = false; card.classList.add('is-on'); }
+  throw error;
+}
+renderer.setPixelRatio(Math.min(devicePixelRatio, MAX_DPR));
+renderer.debug.checkShaderErrors = location.hostname === 'localhost'; // asking makes the browser wait for each shader
+// Nearest first, so whatever ends up hidden is rejected before it's shaded.
+renderer.setOpaqueSort((a, b) => a.renderOrder - b.renderOrder || a.z - b.z || a.id - b.id);
 const scene = new THREE.Scene();
 const FOV = 45;
 const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 400);
@@ -260,15 +244,11 @@ const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 400);
 const hemi = new THREE.HemisphereLight('#fff3e3', '#a8968a', 1.3);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight('#ffe6c4', 2.0);
-sun.castShadow = true;
-sun.shadow.mapSize.set(QUALITY.shadowSize, QUALITY.shadowSize);
-Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 120 });
-sun.shadow.bias = -0.0004;
-sun.shadow.normalBias = 0.03;
-scene.add(sun, sun.target);
+scene.add(sun, sun.target); // its shadows are drawn by scene/lighting.js
 
 const route = buildRoute(STATIONS, undefined, { park: [0, ...STOPS.map((s) => s.park ?? 0)] });
-scene.add(makeCables(route));
+const cables = makeCables(route);
+scene.add(cables);
 const avgY = STATIONS.reduce((s, p) => s + p.y, 0) / STATIONS.length;
 const sky = makeSky(scene, { stations: STATIONS, roofY: avgY + ROOF_Y });
 
@@ -286,7 +266,7 @@ function setDusk(k, night) {
   sky.setDusk(k);
   scene.fog.color.lerp(haze, night);
   scene.background.lerp(haze, night);
-  rooftops.at(-1).sunset.opacity = night;
+  rooftops.at(-1).setNight(night);
   sunOffset.lerpVectors(DAY.sunOffset, DUSK.sunOffset, k);
   sun.color.lerpColors(DAY.sun, DUSK.sun, k);
   sun.intensity = DAY.sunLevel + (CFG.dusk.sunLevel - DAY.sunLevel) * k;
@@ -329,10 +309,13 @@ const bullwheels = [departure.wheel, rooftops.at(-1).wheel].filter(Boolean);
 const car = makeCableCar();
 scene.add(car.root);
 
-// Low tier: the small local lights (lamp, lantern, studio spot and glow, archive light) cost a
-// per-pixel loop on every lit surface. Their bulbs and halos stay. Hidden before the first compile, so
-// no shader ever has to be rebuilt for them.
-if (!QUALITY.localLights) scene.traverse((o) => { if (o.isPointLight || o.isSpotLight) o.visible = false; });
+mailSlot = () => rooftops.at(-1).mailbox.localToWorld(v3(0,1.78,.43)).project(camera);
+
+// From here on only each rooftop's `movers` may change position.
+const lighting = createLighting({
+  renderer, scene, sun, hemi, car: car.root, stations: [departure, ...rooftops], backdrop: [cables, sky.city, sky.clouds],
+  sunPath: (k) => v3().lerpVectors(DAY.sunOffset, DUSK.sunOffset, k),
+});
 
 // Upload every texture as soon as it exists rather than the first time it comes into view (which
 // would hitch mid-ride, e.g. as the camera swings into a close-up).
@@ -365,8 +348,17 @@ function seek(k) {
   lastU = route.uAt(k);
   first = true;
 }
-let tops = [];
-function measure() { tops = sections.map((s) => s.offsetTop); syncSteps(); }
+let tops = [], heldStop = 0; // heldStop: where the page is scrolled to, in stops
+/** Find the sections again. If their heights changed (a phone turned on its side), stay at the same stop. */
+function measure() {
+  const before = tops, k = Math.floor(heldStop);
+  tops = sections.map((s) => s.offsetTop);
+  if (before.length && before[1] !== tops[1]) {
+    scrollTo(0, tops[k] + ((tops[k + 1] ?? tops[k]) - tops[k]) * (heldStop - k));
+    if (dialog.open) savedY = scrollY;
+  }
+  syncSteps();
+}
 // Fractional stop index from scrollY, e.g. 2.5 = halfway between stops 2 and 3.
 function targetProgress() {
   const y = scrollY;
@@ -374,6 +366,20 @@ function targetProgress() {
     if (y < tops[k + 1]) return k + Math.max(0, (y - tops[k]) / (tops[k + 1] - tops[k]));
   }
   return tops.length - 1;
+}
+
+const steps = document.querySelectorAll('[data-step]');
+for (const button of steps) {
+  button.addEventListener('click', () => {
+    const target = targetProgress();
+    const next = button.dataset.step === '1' ? Math.floor(target) + 1 : Math.ceil(target) - 1;
+    scrollTo({ top: tops[clamp(next, 0, STOPS.length)], behavior: 'instant' });
+  });
+}
+function syncSteps() {
+  heldStop = targetProgress();
+  steps[0].disabled = heldStop === 0;
+  steps[1].disabled = heldStop === STOPS.length;
 }
 
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -414,12 +420,12 @@ function stepProgress(dt) {
 
 // The canvas is sized to the large viewport (100lvh), so a phone's URL bar sliding in and out
 // doesn't change it: no drawing-buffer reallocation mid-scroll. VW/VH are its CSS size.
-let VW = 0, VH = 0;
+let VW = 0, VH = 0, resized = false; // resized: the canvas is blank until the next frame
 function resize() {
   measure();
   const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
   if (w === VW && h === VH) return;
-  VW = w; VH = h;
+  VW = w; VH = h; resized = true;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
@@ -430,6 +436,22 @@ progress = targetProgress();
 
 const updateInteractions = bindInteractions({
   rooftops, cards, canvas, camera, sound, reduced: reduceMotion, openDetail,
+});
+
+// "Jump to Folio" (on the departure card and in the studio modal): move the page instantly; the car
+// then rides there at its own pace. From inside the modal, close it and land on the new stop.
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('[data-jump]');
+  if (!a) return;
+  e.preventDefault();
+  const destination = Number(a.dataset.jump);
+  if (routeMenu.contains(a) || destination === 0) {
+    routeMenu.hidePopover();
+    seek(destination);
+    return;
+  }
+  const top = tops[destination];
+  if (dialog.open) { savedY = top; dialog.close(); } else scrollTo({ top, behavior: 'instant' });
 });
 
 /* ───────────── Loop ───────────── */
@@ -454,21 +476,23 @@ function carAcceleration(u) {
 
 // Frame pacing: 60 fps while anything moves, 30 fps once the car is parked and the camera has settled
 // (ambient motion only). Scrolling wakes it straight back up.
-const pace = makePacer(), govern = makeGovernor(renderer, QUALITY);
-let settled = false, shadowTick = 0, shownN = '';
+const pace = makePacer();
+let settled = false, shownN = '';
 addEventListener('scroll', () => { settled = false; syncSteps(); }, { passive: true });
 function tick(now) {
   requestAnimationFrame(tick);
+  // A full-size modal covers the ride: hold the last frame and leave the GPU to the modal's own viewport.
+  if (unmountRich && !resized) return;
   if (!pace(now, settled ? FPS_IDLE : FPS_ACTIVE)) return;
-  const dtMs = now - last;
   frame(now);
-  if (!settled) govern(dtMs);
+  resized = false;
 }
 
 function frame(now) {
   const dt = Math.min((now - last) / 1000, 0.05) || 0.016;
   last = now;
   elapsed += dt;
+  const cut = first; // a jump, not a ride
 
   stepProgress(dt);
   const u = clamp(route.uAt(progress), 0, 1);
@@ -559,7 +583,7 @@ function frame(now) {
   camera.position.copy(camPos);
   camera.lookAt(camLook);
 
-  // The sun's shadow camera follows the car.
+  // The sun is a direction: it travels with the car.
   sun.target.position.copy(car.root.position);
   sun.position.copy(car.root.position).add(sunOffset);
 
@@ -579,11 +603,10 @@ function frame(now) {
 
   updateInteractions(dt, on - 1);
 
-  // Parked with the camera at rest: drop to the idle frame rate. The car still sways in the wind,
-  // so shadows keep updating (every other idle frame on the low tier).
+  // Parked with the camera at rest: drop to the idle frame rate.
   settled = vel === 0 && camPos.distanceToSquared(want) < 1e-6 && camLook.distanceToSquared(look) < 1e-6
     && Math.abs(frameX - fxTarget) < 1e-4;
-  renderer.shadowMap.needsUpdate = !settled || shadowTick++ % QUALITY.idleShadowEvery === 0;
+  lighting.update(progress, cut);
   renderer.render(scene, camera);
 }
 

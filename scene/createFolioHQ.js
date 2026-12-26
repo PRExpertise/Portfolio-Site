@@ -145,7 +145,7 @@ function hero(deck, parts, trim) {
     display.material.map = display.material.emissiveMap = maps.get(id);
     dot.visible = id === 'home';
   }
-  return { phone, showScreen, update(t) {
+  return { phone, showScreen, movers: [...cards.map((c) => c.card), dot], keep: [phone], update(t) {
     cards.forEach(({card,b,roll},i)=>{
       const wave=reduced.matches?0:Math.sin(t*1.4+i*1.5);
       card.position.y=b+wave*.06;

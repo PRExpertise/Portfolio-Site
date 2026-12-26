@@ -207,5 +207,6 @@ export function makeSportsCourt(S, heading) {
   const rally = makeRally(deck);
   deck.add(p.mesh());
   const frame = (x,y,z,fov) => ({ eye:deck.localToWorld(v3(x,y,z)), target:deck.localToWorld(v3(.4,.35,.7)), fov });
-  return { group, rally, update:rally.update, shot: { ...frame(6,12,10,56), portrait:frame(10,22,14,70) } };
+  // moverMargin: how far a rally carries the rackets and shuttle from where they rest.
+  return { group, rally, update:rally.update, movers:[...rally.rackets,rally.shuttle], moverMargin:2.6, shot: { ...frame(6,12,10,56), portrait:frame(10,22,14,70) } };
 }

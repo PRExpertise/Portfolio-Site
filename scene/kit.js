@@ -53,40 +53,58 @@ export function mat4(x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 const UP = v3(0, 1, 0);
 
+const WHITE = new THREE.Color('#ffffff');
+const FLAT_FACED = new Set(['BoxGeometry', 'PlaneGeometry', 'CircleGeometry']); // one normal per face already
+
 /**
- * Merge geometries (each with its own matrix) into one non-indexed geometry: one draw call.
- * If any part carries a colour, the result gets per-vertex colours (white for parts without one).
+ * The geometry with one normal per triangle, which is what a flat-shaded material shows. Having it in the
+ * vertices lets the lighting run per vertex instead of per pixel (see sunlit.js).
  */
-export function merge(parts) {
-  const prepared = parts.map(({ geo, matrix }) => {
-    const g = geo.index ? geo.toNonIndexed() : geo.clone();
-    if (matrix) g.applyMatrix4(matrix);
-    return g;
-  });
-  const count = prepared.reduce((n, g) => n + g.attributes.position.array.length, 0);
-  const pos = new Float32Array(count), nor = new Float32Array(count);
-  const tinted = parts.some((p) => p.color);
-  const col = tinted ? new Float32Array(count) : null;
-  let o = 0;
-  prepared.forEach((g, i) => {
-    const n = g.attributes.position.array.length;
-    pos.set(g.attributes.position.array, o);
-    nor.set(g.attributes.normal.array, o);
-    if (tinted) {
-      const c = parts[i].color ?? WHITE;
-      for (let k = o; k < o + n; k += 3) { col[k] = c.r; col[k + 1] = c.g; col[k + 2] = c.b; }
+export function faceted(geo) {
+  if (geo.userData.faceted) return geo;
+  const out = geo.index ? geo.toNonIndexed() : geo.clone();
+  out.computeVertexNormals();
+  out.userData.faceted = true;
+  return out;
+}
+
+/**
+ * Merge geometries (each with its own matrix) into one indexed geometry: one draw call.
+ * If any part carries a colour, the result gets per-vertex colours (white for parts without one).
+ * `flat` gives curved parts their facets.
+ */
+export function merge(parts, flat = false) {
+  const geos = parts.map(({ geo }) => (flat && !FLAT_FACED.has(geo.type) ? faceted(geo) : geo));
+  const total = (count) => geos.reduce((n, g) => n + count(g), 0);
+  const verts = total((g) => g.attributes.position.count);
+  const pos = new Float32Array(verts * 3), nor = new Float32Array(verts * 3);
+  const col = parts.some((p) => p.color) ? new Float32Array(verts * 3) : null;
+  const index = new (verts > 65535 ? Uint32Array : Uint16Array)(total((g) => (g.index ?? g.attributes.position).count));
+  const turn = new THREE.Matrix3();
+  let v = 0, i = 0;
+  geos.forEach(({ attributes: { position, normal, color }, index: order }, k) => {
+    const { matrix } = parts[k], n = position.count;
+    const slice = (array) => new THREE.BufferAttribute(array.subarray(v * 3, (v + n) * 3), 3);
+    const p = slice(pos).copyArray(position.array), d = slice(nor).copyArray(normal.array);
+    if (matrix) { p.applyMatrix4(matrix); d.applyNormalMatrix(turn.getNormalMatrix(matrix)); }
+    if (col) {
+      const { r, g, b } = parts[k].color ?? WHITE, c = slice(col).array;
+      for (let j = 0; j < c.length; j += 3) { c[j] = r; c[j + 1] = g; c[j + 2] = b; }
+      if (color) for (let j = 0; j < c.length; j++) c[j] *= color.array[j];
     }
-    o += n;
-    g.dispose();
+    if (order) for (const j of order.array) index[i++] = v + j;
+    else for (let j = 0; j < n; j++) index[i++] = v + j;
+    v += n;
   });
   const out = new THREE.BufferGeometry();
   out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-  if (tinted) out.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  if (col) out.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  out.setIndex(new THREE.BufferAttribute(index, 1));
+  out.userData.faceted = flat;
   out.computeBoundingSphere();
   return out;
 }
-const WHITE = new THREE.Color('#ffffff');
 
 let tintedMat = null;
 /** Flat-shaded Lambert that takes its colour from the geometry (see Parts.tint). */
@@ -121,8 +139,8 @@ export class Parts {
   }
   add(geo, matrix) { this.list.push({ geo, matrix, color: this.col }); return this; }
   mesh(material = null, { cast = true, receive = true } = {}) {
-    const geo = merge(this.list);
-    const m = new THREE.Mesh(geo, material ?? (geo.attributes.color ? tintedLambert() : lambert('#ffffff')));
+    material ??= this.list.some((p) => p.color) ? tintedLambert() : lambert('#ffffff');
+    const m = new THREE.Mesh(merge(this.list, material.flatShading), material);
     m.castShadow = cast;
     m.receiveShadow = receive;
     return m;
@@ -148,25 +166,23 @@ export function roundedBox(w, h, d, r, seg = 3) {
   return g;
 }
 
-let winCanvas = null;
-/** Greyscale facade texture (windows + floor bands). Tinted by the material colour. */
-export function windowTexture(repeatX, repeatY) {
-  if (!winCanvas) {
-    winCanvas = document.createElement('canvas');
+let winTex = null;
+/** Greyscale facade texture (windows + floor bands). Tinted by the material colour; every tower shares it. */
+export function windowTexture() {
+  if (!winTex) {
+    const winCanvas = document.createElement('canvas');
     winCanvas.width = winCanvas.height = 64;
     const g = winCanvas.getContext('2d');
     g.fillStyle = '#ffffff'; g.fillRect(0, 0, 64, 64);
     g.fillStyle = '#ece5db'; g.fillRect(0, 58, 64, 6);
     g.fillStyle = '#9d948b'; g.fillRect(19, 16, 26, 32);
     g.fillStyle = '#b9b0a6'; g.fillRect(19, 16, 26, 5);
+    winTex = new THREE.CanvasTexture(winCanvas);
+    winTex.colorSpace = THREE.SRGBColorSpace;
+    winTex.wrapS = winTex.wrapT = THREE.RepeatWrapping;
+    winTex.anisotropy = 4;
   }
-  const t = new THREE.CanvasTexture(winCanvas);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(repeatX, repeatY);
-  t.offset.y = Math.ceil(repeatY) - repeatY; // a full window row meets the roofline
-  t.anisotropy = 4;
-  return t;
+  return winTex;
 }
 
 let glowTex = null;

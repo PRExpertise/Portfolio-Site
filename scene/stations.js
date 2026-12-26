@@ -12,16 +12,27 @@ export const ROOF_Y = DECK_TOP - 1.6;      // building roof under the raised pla
 export const FACADE = '#d6ae8a';           // shared tan wall colour, so the skyline reads as one city
 
 /* ───────── Building with a facade texture, parapet and roof clutter ───────── */
+/** The four walls of a tower as one draw call: the window repeat is baked into the UVs. */
+function towerWalls(w, h, d) {
+  const geo = new THREE.BoxGeometry(w, h, d), uv = geo.attributes.uv;
+  const ry = h / 2.6, oy = Math.ceil(ry) - ry; // a full window row meets the roofline
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * ((i < 8 ? d : w) / 2.2), uv.getY(i) * ry + oy);
+  const I = Array.from(geo.index.array);
+  geo.setIndex([...I.slice(0, 12), ...I.slice(24)]); // faces run +X −X +Y −Y +Z −Z; the roof is its own part
+  geo.clearGroups();
+  return geo;
+}
+
 export function building({ x0, x1, z0, z1, wall = FACADE, roof: roofColor, seed, depth = 48, clutter = true }) {
   const g = new THREE.Group();
   const w = x1 - x0, d = z1 - z0;
-  const wallZ = new THREE.MeshLambertMaterial({ color: wall, map: windowTexture(w / 2.2, depth / 2.6) });
-  const wallX = new THREE.MeshLambertMaterial({ color: wall, map: windowTexture(d / 2.2, depth / 2.6) });
-  const roof = lambert(roofColor ?? shade(wall, 0.8));
-  const body = new THREE.Mesh(new THREE.BoxGeometry(w, depth, d), [wallX, wallX, roof, roof, wallZ, wallZ]);
+  const body = new THREE.Mesh(towerWalls(w, depth, d), new THREE.MeshLambertMaterial({ color: wall, map: windowTexture() }));
   body.position.set((x0 + x1) / 2, ROOF_Y - depth / 2, (z0 + z1) / 2);
   body.receiveShadow = true;
-  g.add(body);
+  const roof = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), lambert(roofColor ?? shade(wall, 0.8)));
+  roof.position.set((x0 + x1) / 2, ROOF_Y, (z0 + z1) / 2);
+  roof.receiveShadow = true;
+  g.add(body, roof);
 
   const t = 0.2, ph = 0.42, py = ROOF_Y + ph / 2;
   g.add(new Parts()
@@ -219,7 +230,7 @@ export function makeDeparture(S, heading) {
   lamp.group.position.set(-2.15, 0.62, -2.4);
   g.add(lamp.group);
   g.add(new Parts().box(-1.8, 0.66, -2.4, 0.72, 0.06, 0.06).mesh(lambert('#2b2724'))); // lantern bracket
-  return { group: place(g, S, heading), wheel, lamp };
+  return { group: place(g, S, heading), wheel, lamp, movers: [wheel] };
 }
 
 /** Placeholder rooftops: the shared tan block with a platform whose canopy carries the stop's colour. */
@@ -239,5 +250,5 @@ export function makeRooftop(S, heading, color, { seed = 1, last = false } = {}) 
     wheel.position.set(RET / 2, 0, z);
     g.add(wheel);
   }
-  return { group: place(g, S, heading), wheel };
+  return { group: place(g, S, heading), wheel, movers: wheel ? [wheel] : [] };
 }

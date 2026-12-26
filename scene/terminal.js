@@ -12,7 +12,7 @@ export function makeTerminal(S, heading) {
   const p = new Parts(), bulbs = new Parts();
   const iron = '#263239', gold = '#e2a04d';
   // Timber apron in front of the platform, clear of the returning cable.
-  p.tint(iron).box(1,-.23,3.25,10,.38,3.4);
+  p.tint(iron).box(1,-.23,3.25,9.98,.38,3.38); // just inside the planks' ends
   for (let i=0; i<40; i++) p.tint(i%2 ? '#b6774b' : '#ab6c42').box(-3.875+i*.25,-.04,3.25,.244,.08,3.4);
   for (const x of [-3.94,5.94]) {
     p.tint(iron).box(x,.94,3.24,.07,.07,3.4);
@@ -85,14 +85,18 @@ export function makeTerminal(S, heading) {
   paint.fill();
   const sunsetMap=new T.CanvasTexture(sky);
   sunsetMap.colorSpace=T.SRGBColorSpace;
-  station.sunset=new T.MeshBasicMaterial({map:sunsetMap,transparent:true,opacity:0,depthWrite:false,fog:false});
+  station.keep=[station.mailbox];
+  const sunset=new T.MeshBasicMaterial({map:sunsetMap,transparent:true,opacity:0,depthWrite:false,fog:false});
   // Wrap the gradient around the camera. Clamp the texture beyond the painted sky.
   const backdrop=new T.CylinderGeometry(95,95,240,80,1,true);
   sunsetMap.repeat.set(-2*Math.PI*95/240,2);
   sunsetMap.offset.set((1-sunsetMap.repeat.x)/2,-.5);
-  station.sunset.side=T.BackSide;
-  const horizon=new T.Mesh(backdrop,station.sunset);
+  sunset.side=T.BackSide;
+  const horizon=new T.Mesh(backdrop,sunset);
   horizon.renderOrder=-10;
+  // It fills the screen, so it's only drawn once there's something of it to see.
+  station.setNight=(k)=>{ sunset.opacity=k; horizon.visible=k>0; };
+  station.setNight(0);
   deck.add(horizon);
   const point = (x,y,z) => deck.localToWorld(v3(x,y,z));
   station.shot = {eye:point(-2,4.15,15),target:point(1,2.45,2),fov:42,

@@ -561,7 +561,7 @@ function editDesk() {
     return sp;
   });
 
-  return { group: g, scr, placePlayhead, speakers };
+  return { group: g, scr, placePlayhead, playhead, speakers };
 }
 
 /* ───────── Zone B: Blender mesh on a plinth, Affinity poster on a drafting easel ───────── */
@@ -599,7 +599,7 @@ function posterTexture() {
 }
 
 function icosahedronCage(r) {
-  const pos = new THREE.IcosahedronGeometry(r, 0).toNonIndexed().attributes.position;
+  const pos = new THREE.IcosahedronGeometry(r, 0).attributes.position;
   const verts = [], edges = new Set(), key = (v) => v.toArray().map((n) => n.toFixed(3)).join();
   const id = (v) => { const k = key(v); let i = verts.findIndex((u) => key(u) === k); if (i < 0) { i = verts.length; verts.push(v); } return i; };
   for (let t = 0; t < pos.count; t += 3) {
@@ -690,7 +690,7 @@ function decking(L) {
   p.tint(STUDIO.deck).box(cx, ROOF_Y + D.h / 2, cz, D.x1 - D.x0, D.h, D.z1 - D.z0);
   p.tint(shade(STUDIO.deck, 0.82));
   for (let z = D.z0 + 0.2; z < D.z1 - 0.05; z += 0.2) p.box(cx, ROOF_Y + D.h + 0.002, z, D.x1 - D.x0, 0.004, 0.012); // planks run front to back
-  p.tint(STUDIO.timberDark).box(D.x0 + 0.02, ROOF_Y + D.h / 2, cz, 0.04, D.h + 0.01, D.z1 - D.z0 + 0.02);
+  p.tint(STUDIO.timberDark).box(D.x0 + 0.01, ROOF_Y + D.h / 2, cz, 0.04, D.h + 0.01, D.z1 - D.z0 + 0.02); // stands proud of the deck's edge
   return p.mesh();
 }
 
@@ -896,6 +896,8 @@ export function makeCreativeStudio(S, heading, { route, stop, sound } = {}, L = 
   const frame = (f) => ({ eye: at(f.eye), target: at(f.target), fov: f.fov });
   return {
     group: g, studio, update,
+    movers: [corner.mesh, desk.playhead, ...desk.speakers.flatMap((s) => [s.woofer, s.tweeter])],
+    keep: desk.speakers.map((s) => s.group),
     shot: { ...frame(L.shot), portrait: L.shot.portrait && frame(L.shot.portrait) },
   };
 }

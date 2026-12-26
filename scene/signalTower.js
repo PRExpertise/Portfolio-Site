@@ -278,8 +278,7 @@ function desk(deck, k) {
   bake(k, p, at);
 
   const world = (x, y, z) => v3(x, y, z).applyMatrix4(at);
-  const bulbMat = new T.MeshStandardMaterial({ color: '#fff0d0', emissive: '#ffcf86', emissiveIntensity: 1.6 });
-  const bulb = new T.Mesh(new T.SphereGeometry(0.1, 10, 8), bulbMat);
+  const bulb = new T.Mesh(new T.SphereGeometry(0.1, 10, 8), new T.MeshStandardMaterial({ color: '#fff0d0', emissive: '#ffcf86', emissiveIntensity: 1.6 }));
   bulb.position.copy(world(-0.475, 1.65, 0.03));
   const light = new T.PointLight(PALETTE.lantern, 2.6, 3.6, 1.6);
   light.position.copy(world(-0.42, 1.5, 0.2));
@@ -289,7 +288,7 @@ function desk(deck, k) {
   page.position.copy(rest);
   page.rotation.set(-0.5, 0.35, 0.2);
   deck.add(bulb, light, page);
-  return { bulbMat, page, rest };
+  return { bulb, page, rest };
 }
 
 /** Freestanding case. The three real books stand on the top shelf; the current read is pulled out. */
@@ -371,7 +370,7 @@ export function makeSignalTower(S, heading) {
   const { top, frames } = tower(deck, k);
   const lantern = lanternRoom(deck, k, top);
   mast(k, frames[3]);
-  const { bulbMat, page, rest } = desk(deck, k);
+  const { bulb, page, rest } = desk(deck, k);
   const books = shelf(k, deck);
   nook(k);
   deck.add(k.matte.mesh(MAT.matte), k.paper.mesh(MAT.paper), k.brass.mesh(MAT.brass),
@@ -381,7 +380,7 @@ export function makeSignalTower(S, heading) {
   function update(t, dt) {
     if (reduced.matches) return;
     lantern.rotation.y += dt * TOWER.lanternSpin;
-    bulbMat.emissiveIntensity = 1.6 + 0.35 * Math.sin(t * 2);
+    bulb.material.emissiveIntensity = 1.6 + 0.35 * Math.sin(t * 2);
     page.position.y = rest.y + 0.07 * Math.sin(t * 1.1);
     page.rotation.z = 0.2 + 0.08 * Math.sin(t * 0.8);
   }
@@ -390,7 +389,7 @@ export function makeSignalTower(S, heading) {
   const frame = (eye, target, fov) => ({ eye: deck.localToWorld(eye), target: deck.localToWorld(target), fov });
   group.updateMatrixWorld(true);
   return {
-    group, update, books,
+    group, update, books, movers: [lantern, page, ...books],
     // Narrow screens widen the lens instead of backing the eye out through the ropes.
     shot: { ...frame(v3(0.2, 2.5, 8), v3(0.2, 4.35, -3.3), 62.5), widen: true, portrait: { ...frame(v3(0.5, 2.6, 8), v3(-.55, 4.6, -3.3), 100), widen: true } },
   };

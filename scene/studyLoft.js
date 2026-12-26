@@ -263,7 +263,7 @@ function deskZone() {
       m.material.opacity = 0.38 * Math.sin(Math.PI * k);
     });
   }
-  return { group: g, books, light, update };
+  return { group: g, books, steam, light, update };
 }
 
 /* ───────── Zone B: corkboard with notes + timetable, floating bookshelf ───────── */
@@ -419,7 +419,7 @@ export function createStudyLoft() {
   group.name = 'study-loft';
   const desk = deskZone();
   group.add(shell(), desk.group, studyWall(), teenCorner());
-  return { group, books: desk.books, lampLight: desk.light, update: desk.update };
+  return { group, books: desk.books, lampLight: desk.light, update: desk.update, movers: [...desk.books, ...desk.steam] };
 }
 
 /* ───────── Rooftop pieces around the room ───────── */
@@ -550,7 +550,7 @@ export function makeStudyLoft(S, heading, { route, stop }, L = LOFT_LAYOUT) {
     .addScaledVector(towardOpenCorner, L.shot.distance * Math.cos(e))
     .add(v3(0, L.shot.distance * Math.sin(e), 0));
   return {
-    group: g, loft, books: loft.books, update: loft.update,
+    group: g, loft, books: loft.books, update: loft.update, movers: loft.movers,
     shot: { eye: g.localToWorld(eye), target: g.localToWorld(target), fov: L.shot.fov },
   };
 }

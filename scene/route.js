@@ -92,11 +92,24 @@ export function buildRoute(stations = STATIONS, cfg = ROUTE, { park = [] } = {})
   return { mainCurve, backCurve, stationU, stopU, headings, length, uAt, unitsPerStop };
 }
 
+/** Both ropes. Cut into lengths along the ride, so only the stretch on screen is drawn. */
 export function makeCables(route) {
+  const SEG = 640, SIDES = 5, CUTS = 8; // ~0.3 units per segment: the sag bends less than 0.001 within one
   const mat = new THREE.MeshLambertMaterial({ color: PALETTE.cable });
   const g = new THREE.Group();
   for (const c of [route.mainCurve, route.backCurve]) {
-    g.add(new THREE.Mesh(new THREE.TubeGeometry(c, 1600, ROUTE.cableRadius, 5, false), mat));
+    const tube = new THREE.TubeGeometry(c, SEG, ROUTE.cableRadius, SIDES, false);
+    const pos = tube.attributes.position, per = tube.index.count / CUTS;
+    for (let k = 0; k < CUTS; k++) {
+      const part = new THREE.BufferGeometry();
+      part.setAttribute('position', pos);
+      part.setAttribute('normal', tube.attributes.normal);
+      part.setIndex(new THREE.BufferAttribute(tube.index.array.slice(k * per, (k + 1) * per), 1));
+      const ring = (SIDES + 1) * (SEG / CUTS), box = new THREE.Box3(), p = new THREE.Vector3();
+      for (let i = k * ring; i < (k + 1) * ring + SIDES + 1; i++) box.expandByPoint(p.fromBufferAttribute(pos, i));
+      part.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+      g.add(new THREE.Mesh(part, mat));
+    }
   }
   return g;
 }

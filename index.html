@@ -6,10 +6,38 @@
   <title>Nikunj’s Portfolio</title>
   <meta name="description" content="Ride a cable car through Nikunj’s rooftop portfolio of study, creative work, software, sports and reading.">
   <meta name="theme-color" content="#eadbc8">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Nikunj’s Portfolio">
+  <meta property="og:description" content="Ride a cable car through Nikunj’s rooftop portfolio of study, creative work, software, sports and reading.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
   <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+  <!-- Every module at once, instead of each one being found inside the last. New modules go here too. -->
+  <link rel="modulepreload" href="./vendor/three.module.min.js">
+  <link rel="modulepreload" href="./main.js">
+  <link rel="modulepreload" href="./interactions.js">
+  <link rel="modulepreload" href="./folio.js">
+  <link rel="modulepreload" href="./library.js">
+  <link rel="modulepreload" href="./sound.js">
+  <link rel="modulepreload" href="./studio.js">
+  <link rel="modulepreload" href="./scene/cablecar.js">
+  <link rel="modulepreload" href="./scene/createFolioHQ.js">
+  <link rel="modulepreload" href="./scene/creativeStudio.js">
+  <link rel="modulepreload" href="./scene/kit.js">
+  <link rel="modulepreload" href="./scene/lighting.js">
+  <link rel="modulepreload" href="./scene/pacing.js">
+  <link rel="modulepreload" href="./scene/route.js">
+  <link rel="modulepreload" href="./scene/signalTower.js">
+  <link rel="modulepreload" href="./scene/sky.js">
+  <link rel="modulepreload" href="./scene/shadowWindow.js">
+  <link rel="modulepreload" href="./scene/sportsCourt.js">
+  <link rel="modulepreload" href="./scene/stations.js">
+  <link rel="modulepreload" href="./scene/studyLoft.js">
+  <link rel="modulepreload" href="./scene/sunlit.js">
+  <link rel="modulepreload" href="./scene/terminal.js">
 </head>
 <body>
+  <noscript><p class="no-script">The ride through my work needs JavaScript. Please turn it on to look around.</p></noscript>
   <canvas id="scene" aria-hidden="true"></canvas>
 
   <header class="bar">
@@ -27,7 +55,7 @@
   <!-- One full-height section per stop. Section 0 is the departure platform; 1–6 are rooftops. -->
   <main id="stops">
     <section class="stop" id="stop-0" data-stop="0" data-side="r" aria-label="Departure platform">
-      <div class="card is-intro">
+      <div class="card is-intro is-on">
         <h1>This is Nikunj’s <span>Portfolio.</span></h1>
         <div class="boarding">
           <p>I’m a student in Mumbai. I build apps, make music and design in 3D.</p>

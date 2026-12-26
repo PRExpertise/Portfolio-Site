@@ -1,5 +1,5 @@
 // Atmospheric backdrop: cream-peach haze, a faint city far below the rooftops, drifting clouds.
-// Two draw calls in total (one InstancedMesh each for the city and the clouds).
+// Instanced: one draw for the clouds, and one per slice of city that's on screen.
 import * as THREE from 'three';
 import { PALETTE, rng, v3 } from './kit.js';
 
@@ -30,13 +30,21 @@ export function makeSky(scene, { stations, roofY }) {
       cells.push([x, z]);
     }
   }
-  const city = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(1, 1, 1),
-    new THREE.MeshLambertMaterial({ transparent: true, opacity: SKY.cityOpacity }),
-    cells.length,
-  );
+  const block = new THREE.BoxGeometry(1, 1, 1);
+  const sides = Array.from(block.index.array);
+  block.setIndex([...sides.slice(0, 18), ...sides.slice(24)]); // +X −X +Y −Y +Z −Z: nobody sees the underside
+  const cityMat = new THREE.MeshLambertMaterial({ transparent: true, opacity: SKY.cityOpacity });
+  const city = new THREE.Group(), SLICE = 100; // a slice is about five columns of blocks
+  const slices = [];
+  for (let at = 0; at < cells.length; at += SLICE) {
+    const slice = new THREE.InstancedMesh(block, cityMat, Math.min(SLICE, cells.length - at));
+    slice.renderOrder = -9 + at / cells.length; // the blocks blend in grid order: keep it
+    slices.push(slice);
+    city.add(slice);
+  }
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color();
-  cells.forEach(([x, z], i) => {
+  cells.forEach(([x, z], n) => {
+    const city = slices[Math.floor(n / SLICE)], i = n % SLICE;
     const top = roofY - SKY.cityDrop[0] - r() * (SKY.cityDrop[1] - SKY.cityDrop[0]);
     const h = 60;
     m.compose(
@@ -47,6 +55,7 @@ export function makeSky(scene, { stations, roofY }) {
     city.setMatrixAt(i, m);
     city.setColorAt(i, c.set(r() < 0.5 ? PALETTE.cityA : PALETTE.cityB).multiplyScalar(0.9 + r() * 0.2));
   });
+  for (const slice of slices) slice.computeBoundingSphere();
   scene.add(city);
 
   /* Clouds: clusters of faceted icosahedron puffs between the city and the rooftops. */
@@ -71,18 +80,19 @@ export function makeSky(scene, { stations, roofY }) {
     total,
   );
   const e = new THREE.Euler(), sc = v3(), p = v3();
-  function layoutClouds() {
-    let i = 0;
-    for (const cl of clusters) {
-      for (const pf of cl.puffs) {
-        q.setFromEuler(e.set(0, pf.rot, 0));
-        m.compose(p.copy(cl.pos).add(pf.off), q, sc.set(pf.s, pf.s * 0.72, pf.s));
-        clouds.setMatrixAt(i++, m);
-      }
-    }
+  let puffs = 0;
+  for (const cl of clusters) for (const pf of cl.puffs) {
+    q.setFromEuler(e.set(0, pf.rot, 0));
+    m.compose(p.copy(cl.pos).add(pf.off), q, sc.set(pf.s, pf.s * 0.72, pf.s));
+    clouds.setMatrixAt(puffs++, m);
+  }
+  clouds.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  function driftClouds() { // only x ever changes
+    const a = clouds.instanceMatrix.array;
+    let i = 12;
+    for (const cl of clusters) for (const pf of cl.puffs) { a[i] = cl.pos.x + pf.off.x; i += 16; }
     clouds.instanceMatrix.needsUpdate = true;
   }
-  layoutClouds();
   clouds.frustumCulled = false; // instances drift; skip the stale bounding sphere
   scene.add(clouds);
 
@@ -101,7 +111,7 @@ export function makeSky(scene, { stations, roofY }) {
         cl.pos.x += cl.speed * dt;
         if (cl.pos.x > maxX) cl.pos.x = minX;
       }
-      layoutClouds();
+      driftClouds();
     },
   };
 }
