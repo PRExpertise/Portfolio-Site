@@ -25,7 +25,7 @@ export const folioDetail = {
   html: () => `<div class="folio-story">
     <section class="folio-film" aria-label="Launch film">
       <video src="${MEDIA}launch.mp4" poster="${MEDIA}launch-poster.jpg" controls playsinline preload="none"
-        width="1920" height="1080" aria-label="Folio’s 20-second launch film"></video>
+        width="1920" height="1080" aria-label="Folio’s 30-second launch film"></video>
     </section>
     <section><h3>Why I built it</h3>
       <ul>
